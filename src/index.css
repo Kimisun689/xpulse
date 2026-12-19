@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #ffffff;
+    --bg-subtle: #fafafa;
+    --bg-hover: #f4f4f5;
+    --bg-active: #ececef;
+    --border-hairline: #e5e5e7;
+    --border-strong: #d4d4d8;
+    --ink-primary: #111111;
+    --ink-secondary: #52525b;
+    --ink-muted: #71717a;
+    --btn-primary-bg: #111111;
+    --btn-primary-fg: #ffffff;
+    --btn-primary-hover: #27272a;
+    --danger-fg: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+    --warn-fg: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-border: #fde68a;
+    --positive-fg: #15803d;
+    --bar-track: #e4e4e7;
+    --bar-fill: #18181b;
+    color-scheme: light;
+  }
+
+  .dark {
+    --bg-canvas: #0a0a0a;
+    --bg-subtle: #111111;
+    --bg-hover: #18181b;
+    --bg-active: #202024;
+    --border-hairline: #232327;
+    --border-strong: #323238;
+    --ink-primary: #ededed;
+    --ink-secondary: #a1a1aa;
+    --ink-muted: #71717a;
+    --btn-primary-bg: #ededed;
+    --btn-primary-fg: #0a0a0a;
+    --btn-primary-hover: #ffffff;
+    --danger-fg: #f87171;
+    --danger-bg: rgba(239, 68, 68, 0.08);
+    --danger-border: rgba(239, 68, 68, 0.28);
+    --warn-fg: #fbbf24;
+    --warn-bg: rgba(245, 158, 11, 0.08);
+    --warn-border: rgba(245, 158, 11, 0.28);
+    --positive-fg: #4ade80;
+    --bar-track: #26262a;
+    --bar-fill: #e4e4e7;
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom hairline utility classes referencing CSS variables cleanly */
+.bg-canvas {
+  background-color: var(--bg-canvas);
+}
+.bg-subtle {
+  background-color: var(--bg-subtle);
+}
+.hover-surface:hover {
+  background-color: var(--bg-hover);
+}
+.bg-active {
+  background-color: var(--bg-active);
+}
+.border-hairline {
+  border-color: var(--border-hairline);
+}
+.border-strong {
+  border-color: var(--border-strong);
+}
+.text-primary {
+  color: var(--ink-primary);
+}
+.text-secondary {
+  color: var(--ink-secondary);
+}
+.text-muted {
+  color: var(--ink-muted);
+}
+.btn-primary {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+.btn-primary:hover {
+  background-color: var(--btn-primary-hover);
+}
+.tone-danger {
+  color: var(--danger-fg);
+}
+.box-danger {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-fg);
+}
+.tone-warn {
+  color: var(--warn-fg);
+}
+.box-warn {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-fg);
+}
+.tone-positive {
+  color: var(--positive-fg);
+}
+
+input[type='range'] {
+  accent-color: var(--ink-primary);
+}
+input[type='checkbox'] {
+  accent-color: var(--ink-primary);
+}
