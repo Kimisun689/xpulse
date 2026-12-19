@@ -60,6 +60,14 @@ export function HandleEntryView({
           </button>
         </form>
 
+        {loading && (
+          <p className="mt-3 text-xs text-muted">
+            {lang === 'zh'
+              ? '正在拉取公开资料与近期推文，通常需 5–10 秒...'
+              : 'Fetching public profile & recent posts (usually 5–10s)...'}
+          </p>
+        )}
+
         {error && (
           <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-red-600 pl-3 text-xs dark:border-red-400">
             <span className="tone-danger">{error}</span>

@@ -31,6 +31,109 @@ export function extractTweetIdFromInput(raw: string): string | null {
   return null;
 }
 
+/**
+ * Extracts deduplicated, newest-first numeric status IDs belonging to `handle`
+ * from Jina Reader HTML or Markdown profile snapshots.
+ */
+export function extractStatusIdsFromProfileHtml(
+  rawContent: string,
+  handle: string,
+  maxIds = 12,
+): string[] {
+  const clean = cleanHandle(handle);
+  if (!clean || !rawContent) return [];
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `(?:https?:\\/\\/(?:www\\.)?(?:x|twitter)\\.com)?\\/${escaped}\\/status(?:es)?\\/(\\d{10,22})`,
+    'gi',
+  );
+  const seen = new Set<string>();
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(rawContent)) !== null) {
+    seen.add(match[1]);
+  }
+  return Array.from(seen)
+    .sort((a, b) => b.length - a.length || b.localeCompare(a))
+    .slice(0, maxIds);
+}
+
+async function fetchRecentPostsViaJina(
+  handle: string,
+  maxPosts = 10,
+): Promise<{ posts: XPostSample[]; authorProfile?: XAccountProfile }> {
+  const targetUrl = `https://r.jina.ai/https://x.com/${encodeURIComponent(handle)}`;
+  let ids: string[] = [];
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18_000);
+    try {
+      const htmlRes = await fetch(targetUrl, {
+        headers: { 'X-Return-Format': 'html' },
+        signal: controller.signal,
+      });
+      if (htmlRes.ok) {
+        const htmlText = await htmlRes.text();
+        ids = extractStatusIdsFromProfileHtml(htmlText, handle, maxPosts);
+      }
+    } catch {
+      // Fall through to headerless plain request below
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (ids.length === 0) {
+      const controller2 = new AbortController();
+      const timer2 = setTimeout(() => controller2.abort(), 18_000);
+      try {
+        const mdRes = await fetch(targetUrl, { signal: controller2.signal });
+        if (mdRes.ok) {
+          const mdText = await mdRes.text();
+          ids = extractStatusIdsFromProfileHtml(mdText, handle, maxPosts);
+        }
+      } catch {
+        // Ignore fallback failure
+      } finally {
+        clearTimeout(timer2);
+      }
+    }
+  } catch {
+    return { posts: [] };
+  }
+
+  if (ids.length === 0) return { posts: [] };
+
+  const targetLower = handle.toLowerCase();
+  const postsMap = new Map<string, XPostSample>();
+  let authorProfile: XAccountProfile | undefined;
+
+  for (let i = 0; i < ids.length; i += 4) {
+    const batch = ids.slice(i, i + 4);
+    const results = await Promise.allSettled(
+      batch.map((id) => fetchSingleTweet(id, { skipCache: true })),
+    );
+    for (const res of results) {
+      if (res.status !== 'fulfilled' || !res.value.ok || !res.value.post) continue;
+      const author = res.value.authorProfile;
+      if (author && author.handle.toLowerCase() !== targetLower) continue;
+      postsMap.set(res.value.post.id, res.value.post);
+      if (
+        !authorProfile &&
+        author &&
+        author.followers > 0 &&
+        author.handle.toLowerCase() === targetLower
+      ) {
+        authorProfile = author;
+      }
+    }
+  }
+
+  const posts = Array.from(postsMap.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+  return { posts, authorProfile };
+}
+
 function detectMediaType(tweet: Record<string, unknown>, hasExternalLink: boolean): MediaType {
   const media = tweet.media as Record<string, unknown> | undefined;
   if (media && typeof media === 'object') {
@@ -534,7 +637,7 @@ export async function fetchLiveXAccount(
   const encoded = encodeURIComponent(handle);
   const [profileAttempt, statusesAttempt] = await Promise.all([
     fetchJsonWithRetry(`https://api.fxtwitter.com/2/profile/${encoded}`, 1),
-    fetchJsonWithRetry(`https://api.fxtwitter.com/2/profile/${encoded}/statuses`, 2),
+    fetchJsonWithRetry(`https://api.fxtwitter.com/2/profile/${encoded}/statuses`, 0),
   ]);
 
   let posts = statusesAttempt.ok ? extractPostsFromPayload(statusesAttempt.data, handle) : [];
@@ -555,13 +658,51 @@ export async function fetchLiveXAccount(
     if (v1.ok) profileSource = v1.data;
   }
 
-  // Preserve any previously added/cached posts for this handle when live timeline endpoint returns empty
+  // Two-stage CORS-native timeline fallback when FxTwitter /statuses returns 500 or empty:
+  // discover recent status IDs via r.jina.ai, then hydrate full metrics & Premium status via /2/status/{id}
+  let hydratedAuthor: XAccountProfile | undefined;
+  if (posts.length === 0) {
+    const jinaRes = await fetchRecentPostsViaJina(handle, 10);
+    if (jinaRes.posts.length > 0) {
+      posts = jinaRes.posts;
+    }
+    hydratedAuthor = jinaRes.authorProfile;
+  }
+
+  // Preserve any previously added/cached posts only when both FxTwitter /statuses and Jina returned empty
   const cached = loadCachedProfile(handle);
   if (posts.length === 0 && cached && cached.posts.length > 0) {
     posts = cached.posts;
   }
 
-  const profile = parseUserObject(profileSource, handle, posts, 'live-fxtwitter');
+  let profile = parseUserObject(profileSource, handle, posts, 'live-fxtwitter');
+  if (profile && hydratedAuthor) {
+    profile = {
+      ...profile,
+      verified: hydratedAuthor.verified || profile.verified,
+      verificationTier:
+        hydratedAuthor.verificationTier !== 'none'
+          ? hydratedAuthor.verificationTier
+          : profile.verificationTier,
+      followers: hydratedAuthor.followers > 0 ? hydratedAuthor.followers : profile.followers,
+      following: hydratedAuthor.following > 0 ? hydratedAuthor.following : profile.following,
+      totalPosts: hydratedAuthor.totalPosts > 0 ? hydratedAuthor.totalPosts : profile.totalPosts,
+      avatarUrl: hydratedAuthor.avatarUrl ?? profile.avatarUrl,
+      bio: hydratedAuthor.bio || profile.bio,
+      createdAt: hydratedAuthor.createdAt || profile.createdAt,
+    };
+  } else if (!profile && hydratedAuthor) {
+    profile = {
+      ...hydratedAuthor,
+      posts,
+      fetchedAt: new Date().toISOString(),
+      dataNote:
+        posts.length > 0
+          ? `${posts.length} recent posts loaded`
+          : 'Profile loaded without recent timeline posts',
+    };
+  }
+
   if (profile) {
     saveCachedProfile(profile);
     return { ok: true, profile };

@@ -15,6 +15,7 @@ import {
   decodeImportHash,
   encodeImportPayload,
   extractPostsFromPayload,
+  extractStatusIdsFromProfileHtml,
   extractTweetIdFromInput,
   loadCachedProfile,
   mapVxTweetToSample,
@@ -201,6 +202,27 @@ describe('X Algorithm Analyzer Engine', () => {
     expect(extractTweetIdFromInput('https://twitter.com/karpathy/status/12345678901234?s=20')).toBe('12345678901234');
     expect(extractTweetIdFromInput('1000000000000000001')).toBe('1000000000000000001');
     expect(extractTweetIdFromInput('@sample_creator')).toBeNull();
+  });
+
+  it('extracts unique newest-first status IDs for target handle from Jina HTML/Markdown', () => {
+    const sampleSnapshot = `
+      <a href="/sample_creator/status/1000000000000000005">Post 5</a>
+      <a href="/SAMPLE_CREATOR/status/1000000000000000005/photo/1">Photo</a>
+      <a href="/sample_creator/status/1000000000000000005/media_tags">Tags</a>
+      <a href="/other_user/status/9999999999999999999">Reposted other author</a>
+      [1h](https://x.com/sample_creator/status/1000000000000000009)
+      <a href="https://twitter.com/sample_creator/status/1000000000000000002">Older</a>
+    `;
+
+    expect(extractStatusIdsFromProfileHtml(sampleSnapshot, '@sample_creator')).toEqual([
+      '1000000000000000009',
+      '1000000000000000005',
+      '1000000000000000002',
+    ]);
+    expect(extractStatusIdsFromProfileHtml(sampleSnapshot, 'sample_creator', 2)).toEqual([
+      '1000000000000000009',
+      '1000000000000000005',
+    ]);
   });
 
   it('decodes official Under the Hood JSON visibility filtering labels', () => {
